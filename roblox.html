@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoBrowser — Play Roblox games in your browser</title>
+<meta name="description" content="RoBrowser: play public Roblox games in your browser via Roblox's Web Play client. Cookie login via a local extension bridge, auto-purged when you're done.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090c1a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Cellipse cx='16' cy='16' rx='4' ry='9' fill='none' stroke='%23e879f9' stroke-width='1.6'/%3E%3Cpath d='M7 16h18' stroke='%23e879f9' stroke-width='1.6'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05060f;
+    --panel: rgba(13, 17, 32, 0.82);
+    --panel-2: rgba(20, 26, 46, 0.7);
+    --line: rgba(148, 163, 184, 0.16);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #22d3ee;
+    --magenta: #e879f9;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60vw 50vh at 12% -10%, rgba(34, 211, 238, 0.14), transparent 60%),
+      radial-gradient(55vw 45vh at 95% 8%, rgba(232, 121, 249, 0.12), transparent 60%),
+      radial-gradient(70vw 60vh at 50% 115%, rgba(34, 211, 238, 0.08), transparent 65%);
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.1em 0.4em;
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2rem); }
+
+  /* header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(14px);
+    background: rgba(5, 6, 15, 0.75);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.7rem clamp(1rem, 4vw, 2rem);
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+  .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 800; font-size: 1.15rem; letter-spacing: 0.02em; color: var(--text); }
+  .brand:hover { text-decoration: none; }
+  .brand svg { width: 26px; height: 26px; }
+  .nav .links { display: flex; gap: 1.1rem; flex-wrap: wrap; margin-left: auto; font-size: 0.92rem; }
+  .nav .links a { color: var(--muted); }
+  .nav .links a:hover { color: var(--cyan); text-decoration: none; }
+
+  /* hero */
+  .hero { padding: clamp(3rem, 9vw, 6rem) 0 clamp(2rem, 6vw, 4rem); text-align: center; }
+  .hero h1 {
+    font-size: clamp(2.1rem, 7vw, 3.9rem);
+    line-height: 1.12;
+    margin: 0 0 1rem;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+  .grad {
+    background: linear-gradient(92deg, var(--cyan), var(--magenta));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero p { max-width: 640px; margin: 0 auto 1.8rem; color: var(--muted); font-size: clamp(1rem, 2.4vw, 1.15rem); }
+  .hero .cta { display: flex; gap: 0.9rem; justify-content: center; flex-wrap: wrap; }
+
+  /* buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.72rem 1.4rem;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    font-weight: 700;
+    font-size: 0.97rem;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    font-family: inherit;
+  }
+  .btn:hover { transform: translateY(-1px); text-decoration: none; }
+  .btn-primary {
+    background: linear-gradient(92deg, var(--cyan), var(--magenta));
+    color: #05060f;
+    box-shadow: 0 4px 24px rgba(34, 211, 238, 0.28);
+  }
+  .btn-ghost { background: transparent; color: var(--cyan); border-color: rgba(34, 211, 238, 0.45); }
+  .btn-ghost:hover { background: rgba(34, 211, 238, 0.08); }
+  .btn-danger { background: transparent; color: var(--red); border-color: rgba(248, 113, 113, 0.5); }
+  .btn-danger:hover { background: rgba(248, 113, 113, 0.09); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+  /* sections */
+  section { padding: clamp(2.4rem, 6vw, 4.2rem) 0; border-top: 1px solid var(--line); }
+  section:first-of-type { border-top: none; }
+  h2 { font-size: clamp(1.45rem, 4vw, 2rem); margin: 0 0 0.4rem; font-weight: 800; letter-spacing: -0.01em; }
+  .kicker { color: var(--cyan); font-weight: 700; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.14em; margin: 0 0 0.6rem; }
+  .lead { color: var(--muted); max-width: 720px; margin: 0 0 1.6rem; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: clamp(1.1rem, 3vw, 1.7rem);
+  }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 1.1rem; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 1.1rem; }
+
+  /* steps */
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 1.1rem; }
+  .step { position: relative; }
+  .step::before {
+    counter-increment: step;
+    content: counter(step);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(232, 121, 249, 0.2));
+    border: 1px solid rgba(34, 211, 238, 0.4);
+    color: var(--cyan);
+    font-weight: 800;
+    margin-bottom: 0.7rem;
+  }
+  .step h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+  .step p { margin: 0; color: var(--muted); font-size: 0.93rem; }
+
+  /* chips */
+  .chips { display: flex; gap: 0.7rem; flex-wrap: wrap; margin: 1rem 0 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    padding: 0.42rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    font-size: 0.88rem;
+    color: var(--muted);
+    max-width: 100%;
+  }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .chip.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
+  .chip.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .chip.warn { border-color: rgba(251, 191, 36, 0.45); color: var(--amber); }
+  .chip.warn .dot { background: var(--amber); }
+  .chip.err { border-color: rgba(248, 113, 113, 0.45); color: var(--red); }
+  .chip.err .dot { background: var(--red); }
+
+  /* forms */
+  label { display: block; font-size: 0.88rem; color: var(--muted); margin: 0 0 0.45rem; font-weight: 600; }
+  .field { margin-bottom: 1rem; }
+  input[type="text"], input[type="password"], input[type="number"], textarea {
+    width: 100%;
+    background: rgba(5, 6, 15, 0.7);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 0.72rem 0.9rem;
+    font-size: 0.95rem;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus { outline: 2px solid rgba(34, 211, 238, 0.55); border-color: transparent; }
+  textarea { resize: vertical; min-height: 110px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.85rem; }
+  .row { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
+
+  /* notices */
+  .notice {
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    font-size: 0.92rem;
+    margin: 1rem 0;
+    border: 1px solid;
+  }
+  .notice-red { border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.07); color: #fecaca; }
+  .notice-amber { border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.06); color: #fde68a; }
+  .notice-cyan { border-color: rgba(34, 211, 238, 0.35); background: rgba(34, 211, 238, 0.06); color: #a5f3fc; }
+  .notice strong { color: inherit; }
+
+  details {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel-2);
+    padding: 0.8rem 1rem;
+    margin: 0.9rem 0;
+  }
+  summary { cursor: pointer; font-weight: 700; color: var(--cyan); }
+  details ol, details ul { margin: 0.7rem 0 0.2rem; padding-left: 1.3rem; color: var(--muted); }
+  details li { margin: 0.35rem 0; }
+
+  /* search results */
+  .results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+    gap: 1rem;
+    margin-top: 1.2rem;
+  }
+  .game {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .game:hover { transform: translateY(-3px); border-color: rgba(34, 211, 238, 0.5); }
+  .game img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #0b1020; }
+  .game .meta { padding: 0.75rem 0.9rem 0.95rem; display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
+  .game .name { font-weight: 700; font-size: 0.95rem; overflow-wrap: anywhere; }
+  .game .sub { color: var(--muted); font-size: 0.8rem; }
+  .game .btn { margin-top: auto; padding: 0.5rem 0.9rem; font-size: 0.88rem; }
+  .state { color: var(--muted); font-size: 0.92rem; padding: 1rem 0; }
+
+  /* friend card */
+  .friend-card { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: 1.1rem; }
+  .friend-card img {
+    width: 72px; height: 72px; border-radius: 50%;
+    border: 2px solid rgba(34, 211, 238, 0.5);
+    object-fit: cover; background: #0b1020; max-width: 100%;
+  }
+  .friend-info { min-width: 180px; flex: 1; }
+  .friend-info .fname { font-weight: 800; font-size: 1.05rem; }
+  .friend-info .fwhere { color: var(--muted); font-size: 0.9rem; }
+
+  /* hosting table */
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; margin-top: 1.2rem; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 0.92rem; }
+  th, td { padding: 0.7rem 0.9rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--cyan); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; background: var(--panel-2); }
+  tr:last-child td { border-bottom: none; }
+  td code { white-space: nowrap; }
+  pre {
+    background: rgba(5, 6, 15, 0.8);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 1rem;
+    overflow-x: auto;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: #a5f3fc;
+  }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 0.25rem 0.8rem; font-size: 0.8rem; color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); padding: 2rem 0 3rem; color: var(--muted); font-size: 0.85rem; }
+  footer .wrap { display: flex; flex-direction: column; gap: 0.4rem; }
+
+  /* toast */
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 1.4rem;
+    transform: translate(-50%, 20px);
+    background: #0b1020;
+    color: var(--text);
+    border: 1px solid rgba(34, 211, 238, 0.5);
+    border-radius: 12px;
+    padding: 0.7rem 1.2rem;
+    font-size: 0.92rem;
+    max-width: min(92vw, 480px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    z-index: 100;
+    overflow-wrap: anywhere;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .hidden { display: none !important; }
+  section { scroll-margin-top: 72px; }
+  @media (max-width: 700px) {
+    section { scroll-margin-top: 104px; } /* sticky nav wraps to two rows on phones */
+  }
+  ul.plain { color: var(--muted); padding-left: 1.25rem; margin: 0.6rem 0; }
+  ul.plain li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="nav">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#090c1a"/><circle cx="16" cy="16" r="9" fill="none" stroke="#22d3ee" stroke-width="2"/><ellipse cx="16" cy="16" rx="4" ry="9" fill="none" stroke="#e879f9" stroke-width="1.6"/><path d="M7 16h18" stroke="#e879f9" stroke-width="1.6"/></svg>
+      Ro<span class="grad">Browser</span>
+    </a>
+    <div class="links">
+      <a href="#install">Install</a>
+      <a href="#connect">Connect</a>
+      <a href="#login">Cookie login</a>
+      <a href="#play">Play</a>
+      <a href="#friends">Join friend</a>
+      <a href="#security">Security</a>
+      <a href="#hosting">Hosting</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <!-- HERO -->
+  <div class="hero wrap">
+    <h1>Play <span class="grad">Roblox games</span><br>right in your browser tab.</h1>
+    <p>
+      RoBrowser hooks into Roblox's official Web Play client (normally locked to creators) and adds
+      cookie login through a tiny browser extension — the cookie is kept in memory only and
+      <strong>deleted automatically</strong> the moment you're done.
+    </p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#install">Install the extension</a>
+      <a class="btn btn-ghost" href="#play">Search games</a>
+    </div>
+  </div>
+
+  <!-- INSTALL -->
+  <section id="install" class="wrap">
+    <p class="kicker">Step 1</p>
+    <h2>Install the RoBrowser extension</h2>
+    <p class="lead">The extension does two jobs: it patches Roblox's Web Play client so you can join any
+      public game, and it receives your cookie from this page — directly, browser-to-extension, with no server in between.</p>
+    <div class="steps">
+      <div class="card step">
+        <h3>Get the zip</h3>
+        <p>Download <code>RoBrowser-extension.zip</code> using the button below (or from the delivery page where you got this link) and unzip it.</p>
+        <div style="margin-top:0.8rem"><button class="btn btn-ghost" id="btn-download-zip" type="button">Download extension zip</button></div>
+      </div>
+      <div class="card step">
+        <h3>Open the extensions page</h3>
+        <p>In Chrome, Edge, Brave or another Chromium browser, go to <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>) and switch on <strong>Developer mode</strong>.</p>
+      </div>
+      <div class="card step">
+        <h3>Load unpacked</h3>
+        <p>Click <strong>Load unpacked</strong> and select the unzipped <code>extension</code> folder. Pin the icon so you can see it.</p>
+      </div>
+      <div class="card step">
+        <h3>Test the connection</h3>
+        <p>Come back here and check <a href="#connect">Step 2</a> — the status chip should turn green. The extension ID is pre-filled, so usually you don't have to change anything.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONNECT -->
+  <section id="connect" class="wrap">
+    <p class="kicker">Step 2</p>
+    <h2>Connect this site to the extension</h2>
+    <p class="lead">For security, the extension only listens to websites it explicitly allow-lists. The
+      extension ID below ships pre-configured; if you ever load a modified copy of the extension, paste its ID from <code>chrome://extensions</code>.</p>
+    <div class="card">
+      <div class="field">
+        <label for="ext-id">Extension ID</label>
+        <div class="row">
+          <input type="text" id="ext-id" spellcheck="false" autocomplete="off" style="flex:1; min-width: 240px;">
+          <button class="btn btn-primary" id="btn-test" type="button">Test connection</button>
+          <button class="btn btn-ghost" id="btn-reset-id" type="button" title="Restore the default ID">Reset</button>
+        </div>
+      </div>
+      <div class="chips">
+        <span class="chip" id="chip-ext"><span class="dot"></span><span>Extension: checking…</span></span>
+        <span class="chip" id="chip-session"><span class="dot"></span><span>Cookie session: checking…</span></span>
+        <span class="chip hidden" id="chip-user"><span class="dot"></span><span></span></span>
+      </div>
+      <div class="notice notice-amber hidden" id="not-allowed">
+        <strong>This domain isn't allow-listed in the extension.</strong> The extension only accepts messages from
+        domains listed in its <code>externally_connectable</code> manifest entry. If you self-hosted this page,
+        open the extension's <code>manifest.json</code> and add your domain to
+        <code>externally_connectable.matches</code> (see the <a href="#hosting">hosting section</a>), then reload the extension.
+      </div>
+    </div>
+  </section>
+
+  <!-- COOKIE LOGIN -->
+  <section id="login" class="wrap">
+    <p class="kicker">Step 3</p>
+    <h2>Sign in with your <span class="grad">.ROBLOSECURITY</span></h2>
+    <p class="lead">Already logged into Roblox in this browser? You can skip this step entirely —
+      the extension uses your existing session. Otherwise, paste your cookie below.</p>
+
+    <div class="notice notice-red">
+      <strong>Only paste your own cookie, and treat it like your password.</strong> Anyone who has this value can log
+      in as you. This page never stores it (no localStorage, no cookies on this domain, no server) — it forwards the
+      value straight to the extension, which holds it in RAM and writes it into Roblox's cookie jar as a session cookie.
+    </div>
+
+    <div class="card">
+      <div class="field">
+        <label for="cookie-input">Cookie value</label>
+        <input type="password" id="cookie-input" placeholder="_|WARNING:-DO-NOT-SHARE-THIS..." spellcheck="false" autocomplete="off">
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-login" type="button">Sign in &amp; set session cookie</button>
+        <button class="btn btn-danger" id="btn-purge" type="button">Purge session now</button>
+        <label class="row" style="margin:0; font-weight:600;"><input type="checkbox" id="show-cookie" style="width:auto"> show value while typing</label>
+      </div>
+      <details>
+        <summary>How do I get my .ROBLOSECURITY?</summary>
+        <ol>
+          <li>Log into <strong>roblox.com</strong> in your browser (any browser, this doesn't have to be the one running the extension).</li>
+          <li>Press <strong>F12</strong> → <strong>Application</strong> tab (Firefox: Storage) → <strong>Cookies</strong> → <code>https://www.roblox.com</code>.</li>
+          <li>Find the row named <code>.ROBLOSECURITY</code> and copy its entire <strong>value</strong> — it's long and starts with <code>_|WARNING:-DO-NOT-SHARE-THIS…</code>.</li>
+          <li>Paste it above and press the button. The page clears the field and drops the value from memory right after the extension confirms.</li>
+        </ol>
+      </details>
+      <div class="notice notice-cyan">
+        <strong>When is the cookie deleted?</strong> Automatically, when the last Roblox or RoBrowser tab closes,
+        when you press <em>Purge session now</em>, or when you close the browser. If you were logged into another
+        account before, that session is restored on purge. The cookie is set without an expiry date, so Chrome
+        doesn't write it to disk (unless you use "continue where you left off" — the extension still purges it on restart).
+      </div>
+    </div>
+  </section>
+
+  <!-- PLAY -->
+  <section id="play" class="wrap">
+    <p class="kicker">Step 4</p>
+    <h2>Find a game and play</h2>
+    <p class="lead">Search runs through the extension using your Roblox session, so results match what you see
+      on roblox.com. Hitting <strong>Play</strong> opens the Web Play client in a new tab — no download, no launcher.</p>
+    <div class="grid2">
+      <div class="card">
+        <div class="field">
+          <label for="search-input">Search games</label>
+          <div class="row">
+            <input type="text" id="search-input" placeholder="e.g. Natural Disaster Survival" style="flex:1; min-width:200px;">
+            <button class="btn btn-primary" id="btn-search" type="button">Search</button>
+          </div>
+        </div>
+        <div id="search-state" class="state hidden"></div>
+        <div id="search-results" class="results"></div>
+      </div>
+      <div class="card">
+        <div class="field">
+          <label for="place-input">…or paste a Place ID / game link</label>
+          <div class="row">
+            <input type="text" id="place-input" inputmode="numeric" placeholder="e.g. 189707 or a www.roblox.com/games/… URL" style="flex:1; min-width:200px;">
+            <button class="btn btn-primary" id="btn-play-id" type="button">Play</button>
+          </div>
+        </div>
+        <p style="color:var(--muted); font-size:0.9rem; margin:0.6rem 0 0;">
+          Tip: paste a full game URL like <code>https://www.roblox.com/games/189707/…</code> — the Place ID is
+          extracted automatically.
+        </p>
+        <div class="notice notice-amber" style="margin-bottom:0">
+          First launch may take a minute: Roblox's Web Play client is a large WebAssembly download.
+          Some experiences that require the desktop client's features may still refuse to start.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FRIENDS -->
+  <section id="friends" class="wrap">
+    <p class="kicker">Step 5</p>
+    <h2>Join a friend</h2>
+    <p class="lead">Type a username or user ID. RoBrowser looks up where they're playing right now and joins
+      their server (follow mode) — same as the Web Join buttons the extension adds on roblox.com profiles and home.</p>
+    <div class="card">
+      <div class="field">
+        <label for="friend-input">Username or user ID</label>
+        <div class="row">
+          <input type="text" id="friend-input" placeholder="e.g. builderman or 156" style="flex:1; min-width:220px;">
+          <button class="btn btn-primary" id="btn-find-friend" type="button">Find &amp; join</button>
+        </div>
+      </div>
+      <div id="friend-state" class="state hidden"></div>
+      <div id="friend-card" class="friend-card hidden">
+        <img id="friend-avatar" alt="Avatar">
+        <div class="friend-info">
+          <div class="fname" id="friend-name"></div>
+          <div class="fwhere" id="friend-where"></div>
+        </div>
+        <button class="btn btn-primary" id="btn-join-friend" type="button">Join their server</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECURITY -->
+  <section id="security" class="wrap">
+    <p class="kicker">How it works</p>
+    <h2>Security &amp; privacy, plainly</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">What happens to your cookie</h3>
+        <ul class="plain">
+          <li>Travels <strong>page → extension → Roblox's cookie jar</strong>. This site is static HTML with no backend, no analytics, no logging.</li>
+          <li>Stored only in the extension's <strong>session storage (RAM)</strong>. A SHA-256 <em>hash</em> (not the value) is kept on disk so a restarted browser can still identify and purge it.</li>
+          <li>Written to the jar as a <strong>session cookie, HttpOnly, Secure, no expiry</strong> — Chrome doesn't persist it to disk in normal use.</li>
+          <li>Deleted automatically when the last Roblox / RoBrowser tab closes, on "Purge now", on browser restart, or by a 5-minute safety check.</li>
+          <li>Your previous Roblox session, if there was one, is <strong>restored</strong> after the purge. The bridge only ever deletes a cookie whose value matches exactly what it set.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">What the extension does</h3>
+        <ul class="plain">
+          <li>Patches Roblox's <strong>official Web Play client</strong> on <code>play.roblox.com</code> so public games can join from the browser (based on the MIT-licensed <em>Ajar</em> project).</li>
+          <li>Adds a globe <strong>"Play in browser"</strong> button on roblox.com game pages, profiles and the friends home.</li>
+          <li>Relays search / presence / thumbnail lookups from this site using your session — the requests come from your own browser to Roblox, nothing to any third party.</li>
+          <li>Accepts messages only from domains listed in <code>externally_connectable</code> — everything else is ignored by the browser itself.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="notice notice-amber">
+      RoBrowser is an independent tool and is <strong>not affiliated with Roblox Corporation</strong>. Roblox plans to
+      open Web Play to everyone eventually; until then this is a convenience hack that mirrors what the platform
+      already does for creators. Use your own account, and remember that automating Roblox may violate their
+      Terms of Use — that risk is yours.
+    </div>
+  </section>
+
+  <!-- HOSTING -->
+  <section id="hosting" class="wrap">
+    <p class="kicker">Self-hosting</p>
+    <h2>Host this launcher for free, anywhere</h2>
+    <p class="lead">The launcher is a single <code>index.html</code> with no build step and no backend — drop it on
+      any static host. One thing matters: the extension only talks to domains in its allow-list, so after you pick a
+      host, add that domain to the manifest (30 seconds, below).</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Host</th><th>Free tier</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Netlify Drop</strong></td><td>Instant, no account needed to test</td><td>Drag the folder with <code>index.html</code> onto <code>app.netlify.com/drop</code> — you get a <code>*.netlify.app</code> URL immediately.</td></tr>
+          <tr><td><strong>GitHub Pages</strong></td><td>Unlimited public sites</td><td>Push <code>index.html</code> to a repo → Settings → Pages → deploy from branch. URL: <code>*.github.io</code>.</td></tr>
+          <tr><td><strong>Cloudflare Pages</strong></td><td>Unlimited static requests</td><td>Create a project → upload the folder (Direct Upload). URL: <code>*.pages.dev</code>.</td></tr>
+          <tr><td><strong>Vercel</strong></td><td>Generous hobby tier</td><td><code>vercel</code> CLI in the folder, or drag-drop in the dashboard. URL: <code>*.vercel.app</code>.</td></tr>
+          <tr><td><strong>Neocities</strong></td><td>1 GB, classic web</td><td>Upload <code>index.html</code> in the dashboard. URL: <code>*.neocities.org</code>.</td></tr>
+          <tr><td><strong>surge.sh</strong></td><td>Unlimited</td><td><code>npx surge</code> inside the folder.</td></tr>
+          <tr><td><strong>Any web server</strong></td><td>—</td><td>It's one file — upload via FTP, S3 bucket, nginx, whatever you have.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card" style="margin-top:1.3rem">
+      <h3 style="margin-top:0">Make the extension accept your domain</h3>
+      <p style="color:var(--muted); font-size:0.93rem;">Open <code>extension/manifest.json</code>, find
+        <code>externally_connectable</code> and add your host's URL pattern. Then hit the reload icon on
+        <code>chrome://extensions</code>. Example for a Netlify site:</p>
+<pre>{
+  "externally_connectable": {
+    "matches": [
+      "https://your-site.netlify.app/*"
+    ]
+  }
+}</pre>
+      <p style="color:var(--muted); font-size:0.93rem; margin-bottom:0;">
+        Multiple domains? Just list them. The pattern must be <code>https://</code> + your exact host + <code>/*</code>.
+        The official deployed instance of this page is already allow-listed out of the box.
+      </p>
+    </div>
+    <div class="pill-row">
+      <span class="pill">No build step</span>
+      <span class="pill">No backend</span>
+      <span class="pill">No cookies set by this site</span>
+      <span class="pill">Works on Chromium browsers</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>RoBrowser — Web Play launcher + cookie bridge. Join-patch based on <strong>Ajar</strong> by bzzimmy (MIT license, included in the zip).</div>
+    <div>Not affiliated with or endorsed by Roblox Corporation. Use at your own risk; never share your .ROBLOSECURITY with anyone.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------------------------------------------------------------- config --
+  const DEFAULT_EXT_ID = "dkggligdkekbmkhgipgacemdnnjjiphj";
+  const ID_STORAGE_KEY = "robrowser_ext_id"; // only the extension ID is persisted here — never the cookie
+  // Base64 of RoBrowser-extension.zip, injected at build time.
+  const EXT_ZIP_B64 = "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";
+
+  const $ = (id) => document.getElementById(id);
+  let extId = (() => {
+    try { return localStorage.getItem(ID_STORAGE_KEY) || DEFAULT_EXT_ID; }
+    catch { return DEFAULT_EXT_ID; }
+  })();
+
+  // ------------------------------------------------------------------ misc --
+  let toastTimer = null;
+  function toast(msg, isError) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.style.borderColor = isError ? "rgba(248,113,113,0.6)" : "rgba(34,211,238,0.5)";
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+  }
+
+  function friendlyError(raw) {
+    const s = String(raw ?? "");
+    if (/could not establish connection|no matching|receiver not found|invalid extension id/i.test(s)) {
+      return "Can't reach the RoBrowser extension. Is it installed and enabled — and is this site allow-listed in its manifest?";
+    }
+    return s || "Unknown error.";
+  }
+
+  function send(msg) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (val) => { if (!settled) { settled = true; resolve(val); } };
+      try {
+        if (typeof chrome === "undefined" || typeof chrome?.runtime?.sendMessage !== "function") {
+          return finish({
+            ok: false,
+            error: "This page can't talk to the extension from here (domain not allow-listed or browser unsupported).",
+            notAllowed: true,
+          });
+        }
+        chrome.runtime.sendMessage(extId, msg, (reply) => {
+          const err = chrome.runtime.lastError;
+          finish(err
+            ? { ok: false, error: friendlyError(err.message), notAllowed: /could not establish connection|no matching|receiver/i.test(err.message) }
+            : (reply ?? { ok: false, error: "Extension returned nothing." }));
+        });
+        setTimeout(() => finish({ ok: false, error: "Extension did not respond in time — is it loaded?" }), 15000);
+      } catch (e) {
+        finish({ ok: false, error: friendlyError(e?.message ?? e), notAllowed: true });
+      }
+    });
+  }
+
+  // ----------------------------------------------------------------- chips --
+  function setChip(el, cls, text) {
+    el.className = `chip ${cls}`;
+    el.querySelector("span:last-child").textContent = text;
+    el.classList.remove("hidden");
+  }
+
+  async function refreshStatus() {
+    const res = await send({ type: "status" });
+    const chipExt = $("chip-ext");
+    if (!res.ok) {
+      setChip(chipExt, res.notAllowed ? "warn" : "err",
+        res.notAllowed ? "Extension unreachable from this domain" : "Extension: not connected");
+      $("not-allowed").classList.toggle("hidden", !res.notAllowed);
+      setChip($("chip-session"), "err", "Cookie session: unknown");
+      $("chip-user").classList.add("hidden");
+      return;
+    }
+    $("not-allowed").classList.add("hidden");
+    setChip(chipExt, "ok", `Extension v${res.version} — connected`);
+
+    if (res.cookieSet && res.loggedIn) {
+      setChip($("chip-session"), res.cookieIsBridgeSession ? "warn" : "ok",
+        res.cookieIsBridgeSession
+          ? "Cookie session: ACTIVE — auto-purge armed"
+          : "Cookie session: your existing Roblox login");
+      setChip($("chip-user"), "ok", `Signed in as ${res.user?.displayName || res.user?.name || "?"}`);
+    } else if (res.cookieSet) {
+      setChip($("chip-session"), "warn", "Cookie present but not signed in — invalid cookie?");
+      $("chip-user").classList.add("hidden");
+    } else {
+      setChip($("chip-session"), "err", "Cookie session: none");
+      $("chip-user").classList.add("hidden");
+    }
+  }
+
+  // ------------------------------------------------------------ extension id --
+  $("ext-id").value = extId;
+  $("btn-reset-id").addEventListener("click", () => {
+    extId = DEFAULT_EXT_ID;
+    try { localStorage.removeItem(ID_STORAGE_KEY); } catch {}
+    $("ext-id").value = extId;
+    toast("Extension ID reset to the shipped default.");
+    refreshStatus();
+  });
+  $("btn-test").addEventListener("click", async () => {
+    const val = $("ext-id").value.trim();
+    if (!/^[a-p]{32}$/.test(val)) { toast("That's not a valid extension ID (32 letters a–p).", true); return; }
+    extId = val;
+    try { localStorage.setItem(ID_STORAGE_KEY, val); } catch {}
+    const res = await send({ type: "ping" });
+    if (res.ok) {
+      toast(`Connected — RoBrowser extension v${res.version}.`);
+      refreshStatus();
+    } else {
+      toast(friendlyError(res.error), true);
+      refreshStatus();
+    }
+  });
+
+  // ------------------------------------------------------------------ zip --
+  $("btn-download-zip").addEventListener("click", () => {
+    if (!EXT_ZIP_B64 || EXT_ZIP_B64.startsWith("__")) {
+      toast("The embedded zip isn't in this copy — grab RoBrowser-extension.zip from the delivery page.", true);
+      return;
+    }
+    try {
+      const bin = atob(EXT_ZIP_B64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "RoBrowser-extension.zip";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      toast("Downloaded RoBrowser-extension.zip — unzip it, then Load unpacked.");
+    } catch (e) {
+      toast("Couldn't build the zip download: " + (e?.message ?? e), true);
+    }
+  });
+
+  // ----------------------------------------------------------------- login --
+  const cookieInput = $("cookie-input");
+  $("show-cookie").addEventListener("change", (e) => {
+    cookieInput.type = e.target.checked ? "text" : "password";
+  });
+
+  $("btn-login").addEventListener("click", async () => {
+    const value = cookieInput.value.trim();
+    if (!value) { toast("Paste your .ROBLOSECURITY value first.", true); return; }
+    if (!value.startsWith("_|WARNING")) {
+      toast("That isn't a .ROBLOSECURITY value — it should start with \"_|WARNING:-DO-NOT-SHARE-THIS\".", true);
+      return;
+    }
+    const btn = $("btn-login");
+    btn.disabled = true;
+    btn.textContent = "Setting session…";
+    const res = await send({ type: "setCookie", value });
+    cookieInput.value = ""; // drop the value from the page immediately
+    btn.disabled = false;
+    btn.textContent = "Sign in & set session cookie";
+    if (res.ok) {
+      toast(res.replacedPrevious
+        ? `Signed in as ${res.user?.displayName || res.user?.name}. Your previous session will be restored when this one is purged.`
+        : `Signed in as ${res.user?.displayName || res.user?.name}. Cookie will auto-purge when you close Roblox tabs.`);
+      refreshStatus();
+    } else {
+      toast(friendlyError(res.error), true);
+      refreshStatus();
+    }
+  });
+
+  $("btn-purge").addEventListener("click", async () => {
+    const res = await send({ type: "purge" });
+    if (res.ok) {
+      toast(res.removed
+        ? "Cookie purged from this browser. Previous session restored if there was one."
+        : "Nothing to purge — no bridge session was active.");
+      refreshStatus();
+    } else {
+      toast(friendlyError(res.error), true);
+    }
+  });
+
+  // ------------------------------------------------------------------ play --
+  function extractPlaceId(raw) {
+    const s = String(raw ?? "").trim();
+    if (/^\d+$/.test(s)) return s;
+    const m = s.match(/\/games\/(\d+)/) ?? s.match(/placeId=(\d+)/);
+    return m ? m[1] : null;
+  }
+
+  async function launchPlace(placeId) {
+    const res = await send({ type: "launch", placeId });
+    if (res.ok) toast("Opening the game in a new tab — first load can take a minute.");
+    else toast(friendlyError(res.error), true);
+  }
+
+  $("btn-play-id").addEventListener("click", () => {
+    const id = extractPlaceId($("place-input").value);
+    if (!id) { toast("Enter a numeric Place ID or a roblox.com/games/… URL.", true); return; }
+    launchPlace(id);
+  });
+  $("place-input").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-play-id").click(); });
+
+  function gameCard(g) {
+    const div = document.createElement("div");
+    div.className = "game";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "";
+    img.src = g.thumb || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%230b1020'/%3E%3C/svg%3E";
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = g.name || "Unknown";
+    const sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = [g.creator, g.players != null ? `${g.players.toLocaleString()} playing` : null]
+      .filter(Boolean).join(" • ") || `Place ${g.placeId}`;
+    const btn = document.createElement("button");
+    btn.className = "btn btn-ghost";
+    btn.type = "button";
+    btn.textContent = "▶ Play";
+    btn.addEventListener("click", () => launchPlace(g.placeId));
+    meta.append(name, sub, btn);
+    div.append(img, meta);
+    return div;
+  }
+
+  async function doSearch() {
+    const q = $("search-input").value.trim();
+    const state = $("search-state");
+    const box = $("search-results");
+    if (!q) { toast("Type something to search for.", true); return; }
+    box.replaceChildren();
+    state.classList.remove("hidden");
+    state.textContent = "Searching…";
+    const res = await send({ type: "search", query: q });
+    if (!res.ok) {
+      state.textContent = friendlyError(res.error);
+      return;
+    }
+    if (!res.results.length) {
+      state.textContent = `No games found for “${q}”.`;
+      return;
+    }
+    state.classList.add("hidden");
+    box.replaceChildren(...res.results.map(gameCard));
+  }
+  $("btn-search").addEventListener("click", doSearch);
+  $("search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+
+  // ---------------------------------------------------------------- friends --
+  const PRESENCE_LABEL = { 0: "Offline", 1: "Online (on the website)", 2: "In game", 3: "In Studio", 4: "Offline" };
+  let friendUserId = null;
+
+  async function findFriend() {
+    const raw = $("friend-input").value.trim();
+    const state = $("friend-state");
+    const card = $("friend-card");
+    if (!raw) { toast("Enter a username or user ID.", true); return; }
+    card.classList.add("hidden");
+    state.classList.remove("hidden");
+    state.textContent = "Looking up…";
+
+    try {
+      let user = null;
+      if (/^\d+$/.test(raw)) {
+        user = { id: Number(raw), name: raw, displayName: `User ${raw}` };
+      } else {
+        const r = await send({ type: "username", name: raw });
+        if (!r.ok) throw new Error(friendlyError(r.error));
+        user = r.user;
+      }
+      friendUserId = user.id;
+
+      const [p, av] = await Promise.all([
+        send({ type: "presence", userId: user.id }),
+        send({ type: "avatar", userId: user.id }),
+      ]);
+      const presence = p.ok ? p.presence : null;
+      const avatar = av.ok ? av.thumb : null;
+
+      $("friend-avatar").src = avatar ||
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%230b1020'/%3E%3C/svg%3E";
+      $("friend-name").textContent = user.displayName || user.name;
+      const placeId = presence?.placeId || presence?.rootPlaceId;
+      const where = $("friend-where");
+      if (presence?.userPresenceType === 2 && presence?.lastLocation) {
+        where.textContent = `Playing: ${presence.lastLocation}`;
+      } else {
+        where.textContent = PRESENCE_LABEL[presence?.userPresenceType ?? 0] ??
+          (presence?.lastLocation || "Presence unknown");
+      }
+      $("btn-join-friend").disabled = !placeId;
+      $("btn-join-friend").title = placeId ? "" : "They're not in a game right now.";
+      state.classList.add("hidden");
+      card.classList.remove("hidden");
+    } catch (e) {
+      state.textContent = String(e?.message ?? e);
+    }
+  }
+
+  $("btn-find-friend").addEventListener("click", findFriend);
+  $("friend-input").addEventListener("keydown", (e) => { if (e.key === "Enter") findFriend(); });
+  $("btn-join-friend").addEventListener("click", async () => {
+    if (!friendUserId) return;
+    const res = await send({ type: "launch", followUserId: friendUserId });
+    if (res.ok) toast("Joining your friend's server in a new tab…");
+    else toast(friendlyError(res.error), true);
+  });
+
+  // ------------------------------------------------------------------ boot --
+  refreshStatus();
+  setInterval(() => { if (document.visibilityState === "visible") refreshStatus(); }, 8000);
+})();
+</script>
+</body>
+</html>
